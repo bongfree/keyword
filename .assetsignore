@@ -1,0 +1,6 @@
+src/
+functions/
+wrangler.jsonc
+README.md
+.assetsignore
+.git/
