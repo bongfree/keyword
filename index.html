@@ -35,9 +35,10 @@
       <button type="button" id="refreshTrending" class="btn small">새로고침</button>
     </div>
     <div class="tabs" role="tablist">
-      <button type="button" class="tab active" data-tab="google">구글 트렌드 · 오늘</button>
-      <button type="button" class="tab" data-tab="realtime">실시간 인기</button>
+      <button type="button" class="tab active" data-tab="realtime">실시간 인기 · 네이버 기반</button>
+      <button type="button" class="tab" data-tab="google">구글 트렌드 · 오늘</button>
     </div>
+    <p class="hint" id="trendingSource">출처: 시그널(signal.bz) · 네이버 검색어 기반 실시간 집계</p>
     <p class="hint">키워드를 누르면 아래 조회 입력창에 추가됩니다. 다시 누르면 빠집니다.</p>
     <div id="trendingBox"><p class="loading">불러오는 중…</p></div>
     <button type="button" id="addTop5" class="btn">상위 5개 입력에 넣기</button>

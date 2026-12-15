@@ -1,8 +1,13 @@
 (function () {
   var trending = { google: null, realtime: null };
-  var currentTab = 'google';
+  var currentTab = 'realtime';
   var box = document.getElementById('trendingBox');
+  var sourceEl = document.getElementById('trendingSource');
   var textarea = document.getElementById('keywords');
+  var sourceNotes = {
+    realtime: '출처: 시그널(signal.bz) · 네이버 검색어 기반 실시간 집계',
+    google: '출처: Google Trends 한국 일간 급상승 검색어 RSS'
+  };
 
   // Cloudflare Pages Functions는 요청당 서브요청 수와 시간이 제한되어 있어
   // 키워드를 4개씩 끊어 순차 요청합니다.
@@ -25,6 +30,7 @@
     renderTrending();
   }
   function renderTrending() {
+    if (sourceEl) sourceEl.textContent = sourceNotes[currentTab] || '';
     var items = trending[currentTab];
     if (!items) { box.innerHTML = '<p class="empty">이 목록을 가져오지 못했습니다. 새로고침을 눌러 주세요.</p>'; return; }
     var selected = currentKeywords();
