@@ -9,6 +9,15 @@ const MAX_KEYWORDS = 20;
 
 /* ---------- 공통 ---------- */
 
+// 숫자 표기 (런타임 로케일 데이터가 없어도 동작하도록)
+function formatNumber(n) {
+  try {
+    return Number(n).toLocaleString('ko-KR');
+  } catch (e) {
+    return String(n);
+  }
+}
+
 function jsonResponse(data, extraHeaders) {
   return new Response(JSON.stringify(data), {
     status: 200,
@@ -414,7 +423,7 @@ async function youtubeLookup(q, period) {
     ok: true,
     content_count: count, // 첫 페이지 상위 노출 영상 수 (표본)
     demand: views, // 상위 노출 영상 조회수 합계 (추정)
-    demand_label: '상위 영상 조회수 합계 ' + views.toLocaleString('ko-KR'),
+    demand_label: '상위 영상 조회수 합계 ' + formatNumber(views),
     related: related,
     top: top,
     link: url,
