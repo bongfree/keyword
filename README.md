@@ -44,6 +44,12 @@ README.md           이 문서
 3. 보통 몇 분 안에 소유 확인과 인증서 발급이 끝나고 `https://keyword.og-lab.com`으로 접속됩니다.
    - 이미 `keyword` 주소를 조회한 적이 있으면 DNS 캐시 때문에 잠시 안 보일 수 있습니다.
 
+> **지금 상태 정리(2026-12-15 확인)**: `keyword.og-lab.com`은 현재 `bongfree.github.io`를 가리키는 CNAME만 남아 있고
+> GitHub Pages 쪽에 커스텀 도메인이 등록돼 있지 않아 HTTPS 인증서 오류와 404가 납니다.
+> 카페24 DNS의 CNAME 값을 `<프로젝트이름>.pages.dev`로 **바꾸면** Pages 쪽 주소로 연결됩니다.
+> 예전 GitHub Pages 주소(`bongfree.github.io/keyword/`)를 더 쓰지 않을 거라면
+> GitHub 저장소 → Settings → Pages에서 배포를 꺼 두면 중복 노출을 막을 수 있습니다.
+
 ## 동작 방식
 
 ### 오늘 인기 키워드 — `GET /api?action=trending`
