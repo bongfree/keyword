@@ -4,6 +4,10 @@
   var box = document.getElementById('trendingBox');
   var textarea = document.getElementById('keywords');
 
+  // Cloudflare Pages Functions는 요청당 서브요청 수와 시간이 제한되어 있어
+  // 키워드를 4개씩 끊어 순차 요청합니다.
+  var BATCH_SIZE = 4;
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -44,7 +48,7 @@
   }
   function loadTrending() {
     box.innerHTML = '<p class="loading">불러오는 중…</p>';
-    fetch('api.php?action=trending')
+    fetch('/api?action=trending')
       .then(function (r) { return r.json(); })
       .then(function (data) {
         trending.google = data.google;
@@ -88,49 +92,95 @@
   platformSel.addEventListener('change', updateNote);
   updateNote();
 
-  document.getElementById('runLookup').addEventListener('click', function () {
-    var btn = this;
-    var resultBox = document.getElementById('resultBox');
-    if (!currentKeywords().length) { alert('키워드를 1개 이상 입력해 주세요.'); return; }
-    btn.disabled = true;
-    btn.textContent = '조회 중… (키워드 수에 따라 시간이 걸립니다)';
+  var resultBox = document.getElementById('resultBox');
+
+  function renderResults(results, errorMessage) {
+    if (!results.length) {
+      resultBox.innerHTML = '<p class="empty">' + esc(errorMessage || '조회에 실패했습니다.') + '</p>';
+      return;
+    }
+    var rows = results.slice().sort(function (a, b) { return (b.demand || 0) - (a.demand || 0); });
+    var html = '<table><thead><tr><th>키워드</th><th>콘텐츠 개수</th><th>검색 수요 지표</th><th>연관 키워드</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      html += '<tr><td data-label="키워드"><strong>' + esc(r.keyword) + '</strong>'
+        + (r.link ? ' <a href="' + esc(r.link) + '" target="_blank" rel="noopener">열기</a>' : '')
+        + (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '')
+        + (r.error ? '<div class="note">' + esc(r.error) + '</div>' : '');
+      (r.top || []).forEach(function (v) {
+        html += '<div class="top-video"><a href="' + esc(v.url) + '" target="_blank" rel="noopener">'
+          + esc(v.title) + '</a>' + (v.views ? ' · ' + esc(v.views) : '') + '</div>';
+      });
+      html += '</td>'
+        + '<td data-label="콘텐츠 개수">' + (r.content_count == null ? '확인 불가' : Number(r.content_count).toLocaleString('ko-KR')) + '</td>'
+        + '<td data-label="검색 수요">' + esc(r.demand_label || '-') + '</td>'
+        + '<td data-label="연관 키워드" class="related">'
+        + (r.related && r.related.length
+            ? r.related.map(function (k) { return '<button type="button" data-kw="' + esc(k) + '">' + esc(k) + '</button>'; }).join('')
+            : '-')
+        + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    if (errorMessage) html += '<p class="note">' + esc(errorMessage) + '</p>';
+    resultBox.innerHTML = html;
+    Array.prototype.forEach.call(resultBox.querySelectorAll('.related button'), function (b) {
+      b.addEventListener('click', function () { toggleKeyword(b.getAttribute('data-kw')); });
+    });
+  }
+
+  function requestBatch(keywords) {
     var body = new URLSearchParams({
       platform: platformSel.value,
       period: document.getElementById('period').value,
-      keywords: textarea.value
+      keywords: keywords.join('\n')
     });
-    fetch('api.php?action=lookup', { method: 'POST', body: body })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        if (!data.ok) { resultBox.innerHTML = '<p class="empty">' + esc(data.error || '조회에 실패했습니다.') + '</p>'; return; }
-        var rows = data.results.slice().sort(function (a, b) { return (b.demand || 0) - (a.demand || 0); });
-        var html = '<table><thead><tr><th>키워드</th><th>콘텐츠 개수</th><th>검색 수요 지표</th><th>연관 키워드</th></tr></thead><tbody>';
-        rows.forEach(function (r) {
-          html += '<tr><td data-label="키워드"><strong>' + esc(r.keyword) + '</strong>'
-            + (r.link ? ' <a href="' + esc(r.link) + '" target="_blank" rel="noopener">열기</a>' : '')
-            + (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '')
-            + (r.error ? '<div class="note">' + esc(r.error) + '</div>' : '');
-          (r.top || []).forEach(function (v) {
-            html += '<div class="top-video"><a href="' + esc(v.url) + '" target="_blank" rel="noopener">'
-              + esc(v.title) + '</a>' + (v.views ? ' · ' + esc(v.views) : '') + '</div>';
-          });
-          html += '</td>'
-            + '<td data-label="콘텐츠 개수">' + (r.content_count == null ? '확인 불가' : Number(r.content_count).toLocaleString('ko-KR')) + '</td>'
-            + '<td data-label="검색 수요">' + esc(r.demand_label || '-') + '</td>'
-            + '<td data-label="연관 키워드" class="related">'
-            + (r.related && r.related.length
-                ? r.related.map(function (k) { return '<button type="button" data-kw="' + esc(k) + '">' + esc(k) + '</button>'; }).join('')
-                : '-')
-            + '</td></tr>';
+    return fetch('/api?action=lookup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: body
+    }).then(function (r) {
+      if (!r.ok) throw new Error('조회 서버가 응답하지 않았습니다. (HTTP ' + r.status + ')');
+      return r.json();
+    }).then(function (data) {
+      if (!data.ok) throw new Error(data.error || '조회에 실패했습니다.');
+      return data.results || [];
+    });
+  }
+
+  document.getElementById('runLookup').addEventListener('click', function () {
+    var btn = this;
+    var allKeywords = currentKeywords();
+    if (!allKeywords.length) { alert('키워드를 1개 이상 입력해 주세요.'); return; }
+    if (btn.disabled) return;
+    btn.disabled = true;
+
+    var total = allKeywords.length;
+    var results = [];
+    var failure = '';
+    var index = 0;
+
+    function next() {
+      if (index >= total) {
+        renderResults(results, failure);
+        btn.disabled = false;
+        btn.textContent = '조회하기';
+        return;
+      }
+      btn.textContent = '조회 중… (' + index + '/' + total + ')';
+      var chunk = allKeywords.slice(index, index + BATCH_SIZE);
+      index += chunk.length;
+      requestBatch(chunk)
+        .then(function (batchResults) {
+          results = results.concat(batchResults);
+          renderResults(results);
+          next();
+        })
+        .catch(function (err) {
+          failure = '일부 키워드를 조회하지 못했습니다: ' + (err && err.message ? err.message : '알 수 없는 오류');
+          renderResults(results, failure);
+          btn.disabled = false;
+          btn.textContent = '조회하기';
         });
-        resultBox.innerHTML = html + '</tbody></table>';
-        Array.prototype.forEach.call(resultBox.querySelectorAll('.related button'), function (b) {
-          b.addEventListener('click', function () { toggleKeyword(b.getAttribute('data-kw')); });
-        });
-      })
-      .catch(function () {
-        resultBox.innerHTML = '<p class="empty">조회 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</p>';
-      })
-      .then(function () { btn.disabled = false; btn.textContent = '조회하기'; });
+    }
+    next();
   });
 })();
