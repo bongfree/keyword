@@ -79,9 +79,19 @@
         </select>
       </label>
     </div>
-    <label class="block">키워드 (줄바꿈 또는 쉼표로 구분, 최대 20개)
-      <textarea id="keywords" rows="6" placeholder="예:&#10;삼국시대&#10;성산일출봉&#10;연말정산"></textarea>
-    </label>
+    <div class="kw-head">
+      <label class="kw-label" for="keywords">키워드 (줄바꿈 또는 쉼표로 구분, 최대 20개)</label>
+      <div class="kw-head-tools">
+        <span class="kw-count" id="kwCount" aria-live="polite">0 / 20</span>
+        <button type="button" id="clearKeywords" class="btn small">전체 비우기</button>
+      </div>
+    </div>
+    <textarea id="keywords" rows="6" placeholder="예:&#10;삼국시대&#10;성산일출봉&#10;연말정산"></textarea>
+    <div class="kw-chips" id="kwChips" aria-label="입력된 키워드"></div>
+    <div class="preset-bar">
+      <button type="button" id="savePreset" class="btn small">+ 프리셋 저장</button>
+      <div class="presets" id="presetList" aria-label="저장한 프리셋"></div>
+    </div>
     <button type="button" id="runLookup" class="btn primary">조회하기</button>
     <p class="hint" id="demandNote"></p>
     <div id="resultBox"></div>
@@ -89,7 +99,8 @@
 </main>
 
 <footer>
-  <p>절대 검색량은 유튜브·네이버·인스타그램 모두 공개하지 않습니다. 이 사이트의 수요 지표는 아래 정의에 따른 비교용 추정/표본 지표입니다.</p>
+  <p class="footnote">절대 검색량은 유튜브·네이버·인스타그램 모두 공개하지 않습니다.<br>
+  이 사이트의 수요 지표는 아래 정의에 따른 비교용 추정/표본 지표입니다.</p>
   <ul>
     <li>유튜브: 기간 필터를 적용한 검색 첫 페이지 상위 노출 영상의 개수와 조회수 합계</li>
     <li>네이버: 자동완성 순위(수요)와 기간 내 블로그 검색결과 건수(콘텐츠 개수)</li>

@@ -4,6 +4,13 @@
   var box = document.getElementById('trendingBox');
   var sourceEl = document.getElementById('trendingSource');
   var textarea = document.getElementById('keywords');
+  var countEl = document.getElementById('kwCount');
+  var chipsEl = document.getElementById('kwChips');
+  var clearBtn = document.getElementById('clearKeywords');
+  var savePresetBtn = document.getElementById('savePreset');
+  var presetListEl = document.getElementById('presetList');
+  var MAX_KEYWORDS = 20;
+  var PRESET_KEY = 'keyword.oglab.presets.v1';
   var sourceNotes = {
     realtime: '출처: 시그널(signal.bz) · 네이버 검색어 기반 실시간 집계',
     google: '출처: Google Trends 한국 일간 급상승 검색어 RSS'
@@ -18,16 +25,47 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function parseKeywords(value) {
+    return String(value == null ? '' : value).split(/[\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
   function currentKeywords() {
-    return textarea.value.split(/[\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    return parseKeywords(textarea.value);
+  }
+  function renderKeywordUI() {
+    var list = currentKeywords();
+    if (countEl) {
+      countEl.textContent = list.length + ' / ' + MAX_KEYWORDS;
+      countEl.classList.toggle('over', list.length > MAX_KEYWORDS);
+      countEl.title = list.length > MAX_KEYWORDS
+        ? '키워드는 최대 ' + MAX_KEYWORDS + '개까지 조회됩니다. 앞의 ' + MAX_KEYWORDS + '개만 조회됩니다.'
+        : '';
+    }
+    if (clearBtn) clearBtn.disabled = textarea.value === '';
+    if (chipsEl) {
+      chipsEl.innerHTML = list.map(function (kw, i) {
+        return '<span class="kw-chip"><span class="kw-chip-text">' + esc(kw) + '</span>'
+          + '<button type="button" data-index="' + i + '" aria-label="' + esc(kw) + ' 삭제" title="삭제">×</button></span>';
+      }).join('');
+    }
+  }
+  function syncInput() {
+    renderKeywordUI();
+    renderTrending();
+  }
+  function removeKeywordAt(index) {
+    var list = currentKeywords();
+    if (index < 0 || index >= list.length) return;
+    list.splice(index, 1);
+    textarea.value = list.join('\n');
+    syncInput();
   }
   function toggleKeyword(kw) {
     var list = currentKeywords();
     var i = list.indexOf(kw);
     if (i >= 0) list.splice(i, 1);
-    else { if (list.length >= 20) { alert('키워드는 최대 20개까지 넣을 수 있습니다.'); return; } list.push(kw); }
+    else { if (list.length >= MAX_KEYWORDS) { alert('키워드는 최대 ' + MAX_KEYWORDS + '개까지 넣을 수 있습니다.'); return; } list.push(kw); }
     textarea.value = list.join('\n');
-    renderTrending();
+    syncInput();
   }
   function renderTrending() {
     if (sourceEl) sourceEl.textContent = sourceNotes[currentTab] || '';
@@ -78,12 +116,13 @@
     var items = trending[currentTab] || [];
     var list = currentKeywords();
     items.slice(0, 5).forEach(function (item) {
-      if (list.indexOf(item.keyword) < 0 && list.length < 20) list.push(item.keyword);
+      if (list.indexOf(item.keyword) < 0 && list.length < MAX_KEYWORDS) list.push(item.keyword);
     });
     textarea.value = list.join('\n');
-    renderTrending();
+    syncInput();
   });
-  textarea.addEventListener('input', renderTrending);
+  textarea.addEventListener('input', syncInput);
+  renderKeywordUI();
   loadTrending();
   setInterval(loadTrending, 10 * 60 * 1000);
 
@@ -106,7 +145,7 @@
       return;
     }
     var rows = results.slice().sort(function (a, b) { return (b.demand || 0) - (a.demand || 0); });
-    var html = '<table><thead><tr><th>키워드</th><th>콘텐츠 개수</th><th>검색 수요 지표</th><th>연관 키워드</th></tr></thead><tbody>';
+    var html = '<div class="table-wrap"><table><thead><tr><th scope="col">키워드</th><th scope="col">콘텐츠 개수</th><th scope="col">검색 수요 지표</th><th scope="col">연관 키워드</th></tr></thead><tbody>';
     rows.forEach(function (r) {
       html += '<tr><td data-label="키워드"><strong>' + esc(r.keyword) + '</strong>'
         + (r.link ? ' <a href="' + esc(r.link) + '" target="_blank" rel="noopener">열기</a>' : '')
@@ -125,7 +164,7 @@
             : '-')
         + '</td></tr>';
     });
-    html += '</tbody></table>';
+    html += '</tbody></table></div>';
     if (errorMessage) html += '<p class="note">' + esc(errorMessage) + '</p>';
     resultBox.innerHTML = html;
     Array.prototype.forEach.call(resultBox.querySelectorAll('.related button'), function (b) {
@@ -189,4 +228,99 @@
     }
     next();
   });
+
+  // --- 입력창 도구: 전체 비우기 · 키워드 칩 삭제 · 프리셋(localStorage) ---
+  if (chipsEl) {
+    chipsEl.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('button[data-index]') : null;
+      if (!btn) return;
+      removeKeywordAt(Number(btn.getAttribute('data-index')));
+    });
+  }
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      if (textarea.value === '') return;
+      textarea.value = '';
+      syncInput();
+      textarea.focus();
+    });
+  }
+
+  function loadPresets() {
+    try {
+      var raw = localStorage.getItem(PRESET_KEY);
+      if (!raw) return [];
+      var data = JSON.parse(raw);
+      if (!Array.isArray(data)) return [];
+      return data.filter(function (p) { return p && typeof p.name === 'string' && Array.isArray(p.keywords); })
+        .map(function (p, i) {
+          return {
+            id: String(p.id || ('p' + i)),
+            name: p.name,
+            keywords: p.keywords.map(function (k) { return String(k).trim(); }).filter(Boolean)
+          };
+        });
+    } catch (e) { return []; }
+  }
+  function savePresets(list) {
+    try { localStorage.setItem(PRESET_KEY, JSON.stringify(list)); return true; }
+    catch (e) { alert('프리셋을 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.'); return false; }
+  }
+  var presets = loadPresets();
+  function renderPresets() {
+    if (!presetListEl) return;
+    presetListEl.innerHTML = presets.map(function (p) {
+      return '<span class="preset-chip">'
+        + '<button type="button" class="preset-load" data-preset="' + esc(p.id) + '" title="이 프리셋을 입력창에 불러오기">' + esc(p.name) + '<span class="preset-n">' + p.keywords.length + '개</span></button>'
+        + '<button type="button" class="preset-del" data-del="' + esc(p.id) + '" aria-label="' + esc(p.name) + ' 프리셋 삭제" title="프리셋 삭제">×</button>'
+        + '</span>';
+    }).join('');
+  }
+  if (presetListEl) {
+    presetListEl.addEventListener('click', function (e) {
+      var del = e.target && e.target.closest ? e.target.closest('button[data-del]') : null;
+      if (del) {
+        var did = del.getAttribute('data-del');
+        var target = presets.filter(function (p) { return p.id === did; })[0];
+        if (!target) return;
+        if (window.confirm('‘' + target.name + '’ 프리셋을 삭제할까요?')) {
+          presets = presets.filter(function (p) { return p.id !== did; });
+          if (savePresets(presets)) renderPresets();
+        }
+        return;
+      }
+      var load = e.target && e.target.closest ? e.target.closest('button[data-preset]') : null;
+      if (!load) return;
+      var pid = load.getAttribute('data-preset');
+      var preset = presets.filter(function (p) { return p.id === pid; })[0];
+      if (!preset) return;
+      textarea.value = preset.keywords.join('\n');
+      syncInput();
+    });
+  }
+  if (savePresetBtn) {
+    savePresetBtn.addEventListener('click', function () {
+      var list = currentKeywords();
+      if (!list.length) { alert('먼저 키워드를 입력해 주세요.'); return; }
+      var defaultName = list[0] + (list.length > 1 ? ' 외 ' + (list.length - 1) + '개' : '');
+      var name = window.prompt('프리셋 이름을 입력해 주세요. (' + list.length + '개 키워드)', defaultName);
+      if (name === null) return;
+      name = name.trim();
+      if (!name) { alert('프리셋 이름을 입력해 주세요.'); return; }
+      if (name.length > 40) name = name.slice(0, 40);
+      var existing = presets.filter(function (p) { return p.name === name; })[0];
+      if (existing) {
+        if (!window.confirm('‘' + name + '’ 프리셋이 이미 있습니다. 새 키워드로 덮어쓸까요?')) return;
+        existing.keywords = list.slice();
+      } else {
+        presets.push({
+          id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name: name,
+          keywords: list.slice()
+        });
+      }
+      if (savePresets(presets)) renderPresets();
+    });
+  }
+  renderPresets();
 })();
